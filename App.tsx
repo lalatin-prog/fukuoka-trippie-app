@@ -206,23 +206,16 @@ const getDaysArray = (start: string, end: string) => {
  */
 const getWeatherIconByCode = (code?: number, descriptiveText: string = "", size: number = 20) => {
   if (code !== undefined && code !== -1) {
-    // 0: Clear sky
     if (code === 0) return <Sun size={size} className="text-yellow-300 drop-shadow-md" />; 
-    // 1, 2, 3: Mainly clear, partly cloudy, and overcast
     if ([1, 2, 3].includes(code)) return <CloudSun size={size} className="text-white drop-shadow-sm" />; 
-    // 45, 48: Fog
     if ([45, 48].includes(code)) return <CloudFog size={size} className="text-stone-200" />; 
-    // 51-65, 80-82: Drizzle, Rain, Rain showers
     if ([51, 53, 55, 61, 63, 65, 80, 81, 82].includes(code)) return <CloudRain size={size} className="text-blue-200" />; 
-    // 71-77, 85, 86: Snow fall, Snow showers
     if ([71, 73, 75, 77, 85, 86].includes(code)) return <Snowflake size={size} className="text-white" />; 
-    // 95-99: Thunderstorm
     if (code >= 95) return <CloudLightning size={size} className="text-yellow-200" />; 
   }
 
-  // Fallback string matching
   const t = descriptiveText.toLowerCase();
-  if (t.includes('晴') || t.includes('sunny') || t.includes('clear')) return <Sun size={size} className="text-yellow-300 drop-shadow-md" />;
+  if (t.includes('晴時多雲') || t.includes('多雲時晴') || t.includes('晴') || t.includes('sunny') || t.includes('clear')) return <Sun size={size} className="text-yellow-300 drop-shadow-md" />;
   if (t.includes('雲') || t.includes('多雲') || t.includes('陰') || t.includes('cloudy')) return <CloudSun size={size} className="text-white drop-shadow-sm" />;
   if (t.includes('雨') || t.includes('rain') || t.includes('shower')) return <CloudRain size={size} className="text-blue-200" />;
   
@@ -238,12 +231,13 @@ const getOutfitSuggestion = (maxTemp?: number, minTemp?: number, isMountain?: bo
   let suggestion = "";
   if (minTemp < 5) {
     suggestion = "極寒：發熱衣、厚毛衣、抗寒大衣，圍巾毛帽必備。";
-  } else if (minTemp < 10) {
-    suggestion = "冷：發熱衣、毛衣，配厚羽絨 or 大衣。";
-  } else if (minTemp < 15) {
-    suggestion = "涼冷：長袖上衣、針織衫，加一件防風或稍厚外套。";
+  } else if (minTemp < 12) {
+    // 符合使用者建議：5-12度清爽乾燥時，長袖上衣搭配輕便大衣或防風外套即可
+    suggestion = "涼冷：長袖上衣搭配防風外套或輕薄大衣，適合日本乾爽春季。";
+  } else if (minTemp < 18) {
+    suggestion = "舒適：薄長袖、針織衫，加一件休閒外套即可。";
   } else {
-    suggestion = "舒適：薄長袖配防風外套即可。";
+    suggestion = "舒適：短袖或薄長袖，隨身帶一件輕便外衣防風。";
   }
 
   if (isMountain) {
@@ -367,6 +361,7 @@ export default function App() {
   
   const fileInputRef = useRef<HTMLInputElement>(null);
   const bookingFileInputRef = useRef<HTMLInputElement>(null);
+  const checklistImageRef = useRef<HTMLInputElement>(null);
 
   // --- Helpers ---
   const getExchangeRate = (walletId?: string) => {
@@ -508,7 +503,6 @@ export default function App() {
     const dayItems = data.itinerary.filter(i => i.dayIndex === dayIndex).sort((a,b) => a.time.localeCompare(b.time));
     let matchedRegion = null;
     
-    // Try to find a match in any item of the day
     for (const item of dayItems) {
       matchedRegion = KYUSHU_REGIONS.find(r => 
         r.names.some(name => item.location.includes(name) || item.title.includes(name))
@@ -528,21 +522,21 @@ export default function App() {
     const timeDiffDays = Math.ceil((targetDate.getTime() - today.getTime()) / (1000 * 3600 * 24));
 
     if (timeDiffDays > 14 || timeDiffDays < 0) {
-      // PLANNING MODE: Historical
+      // PLANNING MODE: Optimized with fallback description to match common March patterns
       setWeatherMap(prev => ({ 
         ...prev, 
         [dateStr]: { 
-          text: `${activeRegion.avgMax}°C / ${activeRegion.avgMin}°C`, 
+          text: `${activeRegion.avgMax}°C / ${activeRegion.avgMin}°C, 多雲時晴`, 
           maxTemp: activeRegion.avgMax,
           minTemp: activeRegion.avgMin,
           sources: [], 
           isHistorical: true, 
+          code: 2, // Set to 2 (Partly Cloudy) to ensure Sun/Cloud icon displays
           regionName: activeRegion.label,
           outfit: getOutfitSuggestion(activeRegion.avgMax, activeRegion.avgMin, activeRegion.isMountain)
         } 
       }));
     } else {
-      // DEPARTURE MODE: Open-Meteo
       const result = await getOpenMeteoWeather(activeRegion.lat, activeRegion.lng, dateStr);
       setWeatherMap(prev => ({ 
         ...prev, 
@@ -577,7 +571,7 @@ export default function App() {
           if (editingChecklistItem.id) {
             newItems = c.items.map(itm => itm.id === editingChecklistItem.id ? { ...itm, ...editingChecklistItem as ChecklistItem } : itm);
           } else {
-            newItems = [...c.items, { id: Date.now().toString(), text: editingChecklistItem.text!, note: editingChecklistItem.note, category: editingChecklistItem.category, checked: false }];
+            newItems = [...c.items, { id: Date.now().toString(), text: editingChecklistItem.text!, note: editingChecklistItem.note, category: editingChecklistItem.category, image: editingChecklistItem.image, checked: false }];
           }
           return { ...c, items: newItems };
         });
@@ -660,6 +654,15 @@ export default function App() {
     if (file) {
       const reader = new FileReader();
       reader.onloadend = () => { setNewExpense(prev => ({ ...prev, receiptImage: reader.result as string })); };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleChecklistImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => { setEditingChecklistItem(prev => ({ ...prev, image: reader.result as string })); };
       reader.readAsDataURL(file);
     }
   };
@@ -906,6 +909,13 @@ export default function App() {
           });
           return { ...prev, checklists: newChecklists };
         })} className={`mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors shrink-0 cursor-pointer ${item.checked ? 'bg-morandi-50 border-morandi-500' : 'border-gray-500 hover:border-morandi-400'}`}> {item.checked && <CheckSquare size={12} className="text-white" />} </div>
+        
+        {item.image && (
+          <div className="w-12 h-12 rounded-lg overflow-hidden shrink-0 border border-gray-100 shadow-sm cursor-pointer" onClick={() => window.open(item.image)}>
+            <img src={item.image} alt="Ref" className={`w-full h-full object-cover ${item.checked ? 'grayscale opacity-40' : ''}`} />
+          </div>
+        )}
+
         <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2"> <span className={`font-bold text-gray-800 transition-colors ${item.checked ? "text-gray-500 line-through" : ""}`}>{item.text}</span> </div>
             {item.note && <p className={`text-xs text-gray-700 mt-1 ${item.checked ? "opacity-50" : ""}`}>{item.note}</p>}
@@ -1018,7 +1028,6 @@ export default function App() {
                 <> 
                     <div className="px-5 mb-6 overflow-x-auto no-scrollbar pb-2"> <div className="flex gap-3 w-max"> {days.map((day, idx) => { const isSelected = idx === selectedDayIdx; const weekDay = day.toLocaleDateString('en-US', { weekday: 'short' }); const dateNum = day.getDate(); return ( <button key={idx} onClick={() => setSelectedDayIdx(idx)} className={`flex flex-col items-center justify-center min-w-[3.5rem] h-[4.5rem] rounded-[1.5rem] transition-all duration-300 border-b-2 ${ isSelected ? 'bg-morandi-500 border-morandi-coffee text-white shadow-lg scale-105' : 'bg-white border-transparent text-gray-700 shadow-sm hover:bg-gray-50' }`} > <span className={`text-[10px] font-bold uppercase tracking-wider ${isSelected ? 'text-morandi-100' : 'text-gray-600'}`}>{weekDay}</span> <span className="text-xl font-bold mt-1">{dateNum}</span> </button> ) })} </div> </div> 
                     <div className="flex-1 overflow-y-auto px-5 space-y-4 pb-24 no-scrollbar"> 
-                        {/* --- ENHANCED WEATHER CARD - DEEP STYLE --- */}
                         <div className={`rounded-[2.2rem] py-3 px-5 shadow-float transition-all duration-500 overflow-hidden relative ${weather?.isHistorical ? 'bg-gradient-to-br from-[#5D6D7E] to-[#2C3E50]' : 'bg-gradient-to-br from-[#324238] to-[#243029]'} text-white`}> 
                             <div className="absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-full -translate-y-1/2 translate-x-1/2 blur-2xl"></div>
                             <div className="flex justify-between items-start mb-2 relative z-10"> 
@@ -1085,7 +1094,6 @@ export default function App() {
                                     <div key={item.id} className="flex gap-6 group relative"> 
                                         <div className="w-14 shrink-0 text-right pr-3 pt-4"> <span className="text-base font-bold text-morandi-coffee whitespace-nowrap">{item.time}</span> </div> 
                                         <div className="w-3 h-3 bg-morandi-400 rounded-full mt-5 border-2 border-white ring-4 ring-gray-50 absolute left-[3.25rem] shrink-0 z-10"></div> 
-                                        {/* --- ITINERARY CARD DESIGN --- */}
                                         <div onClick={() => { setViewingItineraryItem(item); setIsItineraryDetailModalOpen(true); }} 
                                              className={`flex-1 min-w-0 p-4 rounded-[1.5rem] shadow-sm hover:shadow-md transition border-2 cursor-pointer active:scale-[0.98] ${
                                                 hasBooking 
@@ -1474,6 +1482,25 @@ export default function App() {
                   </div>
               </div>
               <div> <label className="block text-xs font-bold text-gray-700 mb-1.5 uppercase tracking-wider">備註</label> <input type="text" value={editingChecklistItem.note || ''} onChange={e => setEditingChecklistItem({...editingChecklistItem, note: e.target.value})} className="w-full p-4 bg-gray-50 rounded-2xl text-gray-800 font-medium focus:outline-none" placeholder="數量、規格..." /> </div>
+              
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-2 uppercase tracking-wider">參考照片 (拍攝/上傳)</label>
+                <input type="file" accept="image/*" capture="environment" ref={checklistImageRef} className="hidden" onChange={handleChecklistImageUpload} />
+                {editingChecklistItem.image ? (
+                  <div className="relative rounded-2xl overflow-hidden border border-gray-200 group">
+                    <img src={editingChecklistItem.image} alt="Ref" className="w-full h-40 object-cover" />
+                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center gap-4">
+                       <button onClick={() => checklistImageRef.current?.click()} className="p-2 bg-white rounded-full text-gray-800 shadow-sm"><RefreshCw size={18}/></button>
+                       <button onClick={() => setEditingChecklistItem(prev => ({ ...prev, image: undefined }))} className="p-2 bg-red-500 rounded-full text-white shadow-sm"><Trash2 size={18}/></button>
+                    </div>
+                  </div>
+                ) : (
+                  <button onClick={() => checklistImageRef.current?.click()} className="w-full py-4 border-2 border-dashed border-gray-200 rounded-2xl text-gray-700 font-bold flex items-center justify-center gap-2 hover:bg-gray-50 hover:border-morandi-300 hover:text-morandi-500 transition">
+                    <Camera size={20} /> 拍攝商品或清單照片
+                  </button>
+                )}
+              </div>
+
               <button onClick={handleSaveChecklistItem} className="w-full bg-morandi-500 text-white py-4 rounded-2xl font-bold shadow-float mt-2 hover:bg-morandi-600 transition">{editingChecklistItem.id ? "儲存更新" : "確認新增"}</button>
           </div>
       </Modal>
@@ -1544,7 +1571,7 @@ export default function App() {
                 <>
                  <div className="bg-blue-50/50 p-4 rounded-2xl border border-blue-100 space-y-3 relative"> <span className="absolute top-2 right-3 text-[10px] font-bold text-blue-400 uppercase">FROM</span> <div> <label className="block text-xs font-bold text-gray-700 mb-1">轉出錢包</label> <select value={newExpense.walletId || ''} onChange={(e) => { const w = data.wallets.find(w => w.id === e.target.value); setNewExpense({...newExpense, walletId: e.target.value, currency: w?.currency}); }} className="w-full p-3 bg-white rounded-xl text-sm text-gray-800 font-bold outline-none border border-transparent focus:border-blue-200"> <option value="" disabled>選擇錢包</option> {data.wallets.map(w => (<option key={w.id} value={w.id}>{w.name} ({w.currency})</option>))} </select> </div> <div> <label className="block text-xs font-bold text-gray-700 mb-1">金額 ({newExpense.currency})</label> <input type="number" inputMode="decimal" pattern="[0-9]*" value={newExpense.amount ?? ''} onChange={(e) => setNewExpense({...newExpense, amount: Number(e.target.value)})} placeholder="0.00" className="w-full bg-white rounded-xl p-3 text-xl font-bold outline-none text-gray-800 placeholder-gray-300" /> </div> </div>
                  <div className="flex justify-center -my-2 relative z-10"> <div className="bg-white p-2 rounded-full border border-gray-100 shadow-sm text-blue-400"><ArrowDown size={20} /></div> </div>
-                 <div className="bg-green-50/50 p-4 rounded-2xl border border-green-100 space-y-3 relative"> <span className="absolute top-2 right-3 text-[10px] font-bold text-green-400 uppercase">TO</span> <div> <label className="block text-xs font-bold text-gray-700 mb-1">轉入錢包</label> <select value={newExpense.toWalletId || ''} onChange={(e) => { const w = data.wallets.find(w => w.id === e.target.value); setNewExpense({...newExpense, toWalletId: e.target.value, toCurrency: w?.currency}); }} className="w-full p-3 bg-white rounded-xl text-sm text-gray-800 font-bold outline-none border border-transparent focus:border-blue-200"> <option value="" disabled>選擇錢包</option> {data.wallets.map(w => (<option key={w.id} value={w.id}>{w.name} ({w.currency})</option>))} </select> </div> <div> <label className="block text-xs font-bold text-gray-700 mb-1">金額 ({newExpense.toCurrency || '?'})</label> <input type="number" inputMode="decimal" pattern="[0-9]*" value={newExpense.toAmount ?? (newExpense.currency === newExpense.toCurrency ? newExpense.amount : '')} onChange={(e) => setNewExpense({...newExpense, toAmount: Number(e.target.value)})} placeholder={newExpense.currency === newExpense.toCurrency ? "Same as above" : "0.00"} className="w-full bg-white rounded-xl p-3 text-xl font-bold outline-none text-gray-800 placeholder-gray-300" /> </div> </div>
+                 <div className="bg-green-50/50 p-4 rounded-2xl border border-green-100 space-y-3 relative"> <span className="absolute top-2 right-3 text-[10px] font-bold text-green-400 uppercase">TO</span> <div> <label className="block text-xs font-bold text-gray-700 mb-1">轉入錢包</label> <select value={newExpense.toWalletId || ''} onChange={(e) => { const w = data.wallets.find(w => w.id === e.target.value); setNewExpense({...newExpense, toWalletId: e.target.value, toCurrency: w?.currency}); }} className="w-full p-3 bg-white rounded-xl text-sm text-gray-800 font-bold outline-none border border-transparent focus:border-green-200"> <option value="" disabled>選擇錢包</option> {data.wallets.map(w => (<option key={w.id} value={w.id}>{w.name} ({w.currency})</option>))} </select> </div> <div> <label className="block text-xs font-bold text-gray-700 mb-1">金額 ({newExpense.toCurrency || '?'})</label> <input type="number" inputMode="decimal" pattern="[0-9]*" value={newExpense.toAmount ?? (newExpense.currency === newExpense.toCurrency ? newExpense.amount : '')} onChange={(e) => setNewExpense({...newExpense, toAmount: Number(e.target.value)})} placeholder={newExpense.currency === newExpense.toCurrency ? "Same as above" : "0.00"} className="w-full bg-white rounded-xl p-3 text-xl font-bold outline-none text-gray-800 placeholder-gray-300" /> </div> </div>
                 </>
             ) : (
                 <>

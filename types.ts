@@ -81,8 +81,9 @@ export interface ChecklistItem {
   id: string;
   text: string;
   checked: boolean;
-  note?: string;      // New field
-  category?: string;  // New field (e.g., 'Transport', 'Self')
+  note?: string;      
+  category?: string;  
+  image?: string;     // 新增：參考圖片 Base64
 }
 
 export interface ChecklistCategory {
