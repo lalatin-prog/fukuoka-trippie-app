@@ -49,6 +49,7 @@ export interface Booking {
   price?: number;
   currency?: Currency;
   bookingUrl?: string; // Website
+  confirmationImage?: string; // Base64 string for order file/photo
 
   // Flight Specific
   flightNumber?: string;
@@ -97,6 +98,7 @@ export interface ItineraryItem {
   title: string;
   location: string;
   notes: string;
+  bookingId?: string; // Reference to a Booking object
   lat?: number;
   lng?: number;
 }
